@@ -1,0 +1,39 @@
+services:
+  faucet:
+    build: .
+    container_name: liberty-faucet
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8547:3000"
+    environment:
+      RPC_URL: ${RPC_URL}
+      FAUCET_PRIVATE_KEY: ${FAUCET_PRIVATE_KEY}
+      DRIP_AMOUNT_ETH: ${DRIP_AMOUNT_ETH}
+      COOLDOWN_HOURS: ${COOLDOWN_HOURS}
+      CHAIN_ID: ${CHAIN_ID}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY}
+      DATABASE_URL: postgres://faucet:${DB_PASSWORD}@db:5432/faucet
+      MAX_PER_IP_PER_DAY: ${MAX_PER_IP_PER_DAY:-5}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    container_name: liberty-faucet-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: faucet
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: faucet
+    volumes:
+      - faucet_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U faucet"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  faucet_pgdata:

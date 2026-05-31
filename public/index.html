@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Liberty Chain Faucet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    max-width: 540px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    background: #0a0a0a;
+    color: #fafafa;
+    min-height: 100vh;
+  }
+  .logo {
+    display: inline-block;
+    padding: 4px 10px;
+    border: 1px solid #333;
+    border-radius: 6px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: #888;
+    margin-bottom: 20px;
+  }
+  h1 { font-size: 32px; margin: 0 0 8px; font-weight: 700; }
+  .sub { color: #888; margin-bottom: 36px; font-size: 15px; }
+  label { display: block; font-size: 13px; color: #aaa; margin-bottom: 8px; }
+  input[type=text] {
+    width: 100%;
+    padding: 14px 16px;
+    font-size: 15px;
+    border: 1px solid #2a2a2a;
+    background: #141414;
+    color: #fff;
+    border-radius: 10px;
+    outline: none;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    transition: border-color 0.15s;
+  }
+  input[type=text]:focus { border-color: #555; }
+  input[type=text]::placeholder { color: #444; }
+  .ts-wrap { margin-top: 20px; min-height: 65px; }
+  button {
+    width: 100%;
+    padding: 14px;
+    font-size: 15px;
+    background: #fafafa;
+    color: #000;
+    border: 0;
+    border-radius: 10px;
+    margin-top: 20px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: opacity 0.15s;
+  }
+  button:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .msg {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: break-all;
+  }
+  .msg.ok { background: rgba(74, 222, 128, 0.08); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.2); }
+  .msg.err { background: rgba(248, 113, 113, 0.08); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.2); }
+  .info {
+    margin-top: 44px;
+    padding-top: 28px;
+    border-top: 1px solid #1f1f1f;
+    color: #888;
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .info .row { display: flex; justify-content: space-between; gap: 12px; }
+  .info .row .v {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    color: #ccc;
+    word-break: break-all;
+    text-align: right;
+  }
+  a { color: #60a5fa; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .footer {
+    margin-top: 32px;
+    text-align: center;
+    font-size: 12px;
+    color: #555;
+  }
+</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body>
+  <div class="logo">LIBERTY CHAIN</div>
+  <h1>Testnet Faucet</h1>
+  <div class="sub">Get <span id="amt">0.1</span> LBRTY for Liberty Chain Testnet (Chain ID 13370)</div>
+
+  <label for="addr">Recipient address</label>
+  <input id="addr" type="text" placeholder="0x..." autocomplete="off" spellcheck="false">
+
+  <div class="ts-wrap" id="ts"></div>
+
+  <button id="btn">Request 0.1 LBRTY</button>
+  <div id="msg"></div>
+
+  <div class="info">
+    <div class="row"><span>Faucet</span><span class="v" id="faddr">—</span></div>
+    <div class="row"><span>Balance</span><span class="v"><span id="bal">—</span> LBRTY</span></div>
+    <div class="row"><span>Cooldown</span><span class="v"><span id="cd">24</span>h per address</span></div>
+    <div class="row"><span>Chain ID</span><span class="v">13370</span></div>
+    <div class="row"><span>RPC</span><span class="v"><a href="https://testnet-rpc.libertychain.org" target="_blank">testnet-rpc.libertychain.org</a></span></div>
+    <div class="row"><span>Explorer</span><span class="v"><a href="https://explorer.libertychain.org" target="_blank">explorer.libertychain.org</a></span></div>
+  </div>
+
+  <div class="footer">Liberty Chain · DataCity</div>
+
+<script>
+let siteKey = "";
+let tsWidgetId = null;
+
+function shorten(addr) {
+  if (!addr) return "—";
+  return addr.slice(0, 6) + "…" + addr.slice(-4);
+}
+
+async function loadInfo() {
+  try {
+    const r = await fetch("/api/info").then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    document.getElementById("amt").textContent = r.dripAmount;
+    document.getElementById("faddr").textContent = shorten(r.faucetAddress);
+    document.getElementById("faddr").title = r.faucetAddress;
+    document.getElementById("bal").textContent = (Number(r.balance) / 1e18).toFixed(2);
+    document.getElementById("cd").textContent = r.cooldownHours;
+    document.getElementById("btn").textContent = `Request ${r.dripAmount} LBRTY`;
+    siteKey = r.turnstileSiteKey;
+    renderTurnstile();
+  } catch (e) {
+    document.getElementById("msg").className = "msg err";
+    document.getElementById("msg").textContent = "Faucet is offline. Try again later.";
+  }
+}
+
+function renderTurnstile() {
+  if (!siteKey) return;
+  const tryRender = () => {
+    if (window.turnstile && document.getElementById("ts")) {
+      try {
+        tsWidgetId = window.turnstile.render("#ts", {
+          sitekey: siteKey,
+          theme: "dark"
+        });
+      } catch (e) {
+        console.error("Turnstile render error:", e);
+      }
+    } else {
+      setTimeout(tryRender, 100);
+    }
+  };
+  tryRender();
+}
+
+loadInfo();
+
+document.getElementById("btn").addEventListener("click", async () => {
+  const btn = document.getElementById("btn");
+  const msg = document.getElementById("msg");
+  const address = document.getElementById("addr").value.trim();
+  const turnstileToken = document.querySelector("input[name=cf-turnstile-response]")?.value;
+
+  msg.className = "";
+  msg.textContent = "";
+
+  if (!address) {
+    msg.className = "msg err";
+    msg.textContent = "Enter an address";
+    return;
+  }
+
+  if (!turnstileToken) {
+    msg.className = "msg err";
+    msg.textContent = "Complete the captcha";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+
+  try {
+    const r = await fetch("/api/drip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address, turnstileToken })
+    });
+    const data = await r.json();
+    if (r.ok) {
+      msg.className = "msg ok";
+      msg.innerHTML = `Sent! Tx <a href="https://explorer.libertychain.org/tx/${data.txHash}" target="_blank">${data.txHash.slice(0, 10)}…${data.txHash.slice(-6)}</a>`;
+      document.getElementById("addr").value = "";
+      // refresh balance
+      setTimeout(loadInfo, 3000);
+    } else {
+      msg.className = "msg err";
+      msg.textContent = data.error || "Request failed";
+    }
+  } catch (e) {
+    msg.className = "msg err";
+    msg.textContent = "Network error. Try again.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = `Request 0.1 LBRTY`;
+    if (window.turnstile && tsWidgetId !== null) {
+      window.turnstile.reset(tsWidgetId);
+    }
+  }
+});
+</script>
+</body>
+</html>
